@@ -45,6 +45,9 @@ internal static class CompilationHelper
         IReadOnlyDictionary<string, string> Sources,
         string GeneratedCode);
 
+    public static IReadOnlyList<string> GetProblemIdsWithoutImplementationOutput(string source) =>
+        [.. Runner.WithDisabledOutputs(IncrementalGeneratorOutputKind.Implementation).GetProblems(source).Select(static x => x.Id)];
+
     public static IncrementalRunResult RunIncremental(string source, string addedSource) =>
         Runner.WithTracking().RunIncremental(source, addedSource);
 }

@@ -53,7 +53,7 @@ internal static class BindMethodModelBuilder
         var signature = symbol.GetImplementationSignature(syntax);
         var typeName = containingType.ToDisplayString();
 
-        var canFallback = containingType.GetContainingTypes().All(IsPartialType);
+        var canFallback = context.CanAddPartialDeclaration();
         Result<MethodModel> Fallback(DiagnosticInfo error) =>
             !canFallback
                 ? Results.Error<MethodModel>(error)
@@ -227,16 +227,10 @@ internal static class BindMethodModelBuilder
     {
         var properties = new List<PropertyModel>();
 
-        foreach (var member in GetPropertiesWithBase(targetType))
+        foreach (var member in targetType.GetInstanceProperties())
         {
-            if (member.IsStatic || member.IsIndexer)
-            {
-                continue;
-            }
-
             if ((member.SetMethod is not { IsInitOnly: false } setter) ||
-                (member.IsObsolete(out var isError) && isError) ||
-                (setter.IsObsolete(out var isSetterError) && isSetterError) ||
+                (setter.IsObsolete(out var isError) && isError) ||
                 !semanticModel.IsAccessible(position, member) ||
                 !semanticModel.IsAccessible(position, setter))
             {
@@ -301,50 +295,6 @@ internal static class BindMethodModelBuilder
         }
 
         return properties;
-    }
-
-    private static List<IPropertySymbol> GetPropertiesWithBase(ITypeSymbol type)
-    {
-        var types = new List<ITypeSymbol>();
-        for (var current = type; (current is not null) && (current.SpecialType != SpecialType.System_Object); current = current.BaseType)
-        {
-            types.Add(current);
-        }
-
-        var hidden = new HashSet<string>(StringComparer.Ordinal);
-        var properties = new List<IPropertySymbol>[types.Count];
-        for (var i = 0; i < types.Count; i++)
-        {
-            properties[i] = [];
-            var declared = new List<string>();
-            foreach (var member in types[i].GetMembers())
-            {
-                if (hidden.Contains(member.Name))
-                {
-                    continue;
-                }
-
-                if (member is IPropertySymbol property)
-                {
-                    properties[i].Add(property);
-                }
-
-                if (member.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)
-                {
-                    declared.Add(member.Name);
-                }
-            }
-
-            hidden.UnionWith(declared);
-        }
-
-        var result = new List<IPropertySymbol>();
-        for (var i = types.Count - 1; i >= 0; i--)
-        {
-            result.AddRange(properties[i]);
-        }
-
-        return result;
     }
 
     private static (string TypeName, string? MethodName, bool ReturnsNullable) ResolveConverterMethod(List<ConverterTypeModel> converterTypes, ITypeSymbol assignmentType)
@@ -530,7 +480,7 @@ internal static class BindMethodModelBuilder
             return false;
         }
 
-        var hasRequiredMembers = HasRequiredMembers(named);
+        var hasRequiredMembers = named.HasRequiredMembers();
         if (type.IsValueType)
         {
             return !hasRequiredMembers;
@@ -542,19 +492,6 @@ internal static class BindMethodModelBuilder
                 (constructor.DeclaredAccessibility != Accessibility.Private) &&
                 (constructor.DeclaredAccessibility != Accessibility.Protected) &&
                 (!hasRequiredMembers || HasAttribute(constructor, SetsRequiredMembersAttributeName)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool HasRequiredMembers(INamedTypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (current.GetMembers().Any(static x => x is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }))
             {
                 return true;
             }

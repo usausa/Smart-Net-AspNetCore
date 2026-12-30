@@ -50,6 +50,34 @@ public class BindingCodeTests
     }
 
     [Fact]
+    public void BaseInterfacePropertiesAreBound()
+    {
+        const string source = Head + """
+            internal interface IPagingRequest
+            {
+                int Page { get; set; }
+            }
+
+            internal interface ISearchRequest : IPagingRequest
+            {
+                string? Keyword { get; set; }
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial void BindSearch(IQueryCollection query, ISearchRequest target);
+            }
+            """;
+
+        var result = CompilationHelper.RunGenerator(source);
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.Contains("target.Page = ", result.GeneratedCode, StringComparison.Ordinal);
+        Assert.Contains("target.Keyword = ", result.GeneratedCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UnassignablePropertiesAreNotBound()
     {
         const string source = Head + """
@@ -373,5 +401,30 @@ public class BindingCodeTests
 
         Assert.Contains("SAN0008", problems);
         Assert.DoesNotContain("CS8785", problems);
+    }
+
+    // ------------------------------------------------------------
+    // Output
+    // ------------------------------------------------------------
+
+    [Fact]
+    public void UserCodeCompilesWithoutImplementationOutput()
+    {
+        const string source = Head + """
+            internal sealed class SearchRequest
+            {
+                public int Page { get; set; }
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial SearchRequest Bind(IQueryCollection query);
+
+                public static int GetPage(IQueryCollection query) => Bind(query).Page;
+            }
+            """;
+
+        Assert.Empty(CompilationHelper.GetProblemIdsWithoutImplementationOutput(source));
     }
 }

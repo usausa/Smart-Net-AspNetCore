@@ -1,6 +1,5 @@
 namespace Smart.AspNetCore.Generator;
 
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -26,28 +25,19 @@ public sealed class BindMethodGenerator : IIncrementalGenerator
                 static (context, _) => BindMethodModelBuilder.GetMethodModel(context))
             .Collect();
 
-        var treeProvider = context.ForAttributeWithMetadataNameSyntaxTrees(
-            BindAttributeName,
-            static (syntax, _) => syntax is MethodDeclarationSyntax);
-
-        context.RegisterSourceOutput(
-            methodProvider.Combine(treeProvider),
-            static (context, provider) => ReportDiagnostics(context, provider.Left, provider.Right));
+        context.ReportDiagnostics(methodProvider.SelectMany(static (methods, _) => SelectDiagnostics(methods)));
 
         var groups = methodProvider.SelectMany(static (methods, _) => SelectGroups(methods));
-        context.RegisterImplementationSourceOutput(
+        context.RegisterSourceOutput(
             groups,
             static (context, group) => Execute(context, group));
     }
 
-    private static void ReportDiagnostics(SourceProductionContext context, ImmutableArray<Result<MethodModel>> methods, ImmutableArray<SyntaxTree> trees)
-    {
-        var diagnostics = methods.SelectError()
+    private static IEnumerable<DiagnosticInfo> SelectDiagnostics(ImmutableArray<Result<MethodModel>> methods) =>
+        methods.SelectDiagnostics()
             .Concat(methods.SelectValue().SelectMany(static x => x.Diagnostics))
-            .Concat(FindHintNameCollisions(methods).Values)
+            .Concat(FindHintNameCollisions(methods).Values.Select(static x => new DiagnosticInfo(Diagnostics.HintNameCollision, null, x.Item.TypeName, x.Other.TypeName)))
             .Distinct();
-        context.ReportDiagnostics(diagnostics, trees);
-    }
 
     private static ImmutableArray<MethodGroupModel> SelectGroups(ImmutableArray<Result<MethodModel>> methods)
     {
@@ -59,30 +49,14 @@ public sealed class BindMethodGenerator : IIncrementalGenerator
             .ToImmutableArray();
     }
 
-    private static Dictionary<string, DiagnosticInfo> FindHintNameCollisions(ImmutableArray<Result<MethodModel>> methods)
-    {
-        var collisions = new Dictionary<string, DiagnosticInfo>(StringComparer.Ordinal);
-        var firsts = new Dictionary<string, MethodModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var method in methods.SelectValue().OrderBy(static x => x.HintName, StringComparer.Ordinal))
-        {
-            if (!firsts.TryGetValue(method.HintName, out var first))
-            {
-                firsts.Add(method.HintName, method);
-            }
-            else if ((first.HintName != method.HintName) && !collisions.ContainsKey(method.HintName))
-            {
-                collisions.Add(method.HintName, new DiagnosticInfo(Diagnostics.HintNameCollision, (Location?)null, method.TypeName, first.TypeName));
-            }
-        }
-
-        return collisions;
-    }
+    private static IReadOnlyDictionary<string, (MethodModel Item, MethodModel Other)> FindHintNameCollisions(ImmutableArray<Result<MethodModel>> methods) =>
+        HintNameBuilder.FindCollisions(methods.SelectValue(), static x => x.HintName);
 
     private static void Execute(SourceProductionContext context, MethodGroupModel group)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
 
-        var builder = new SourceBuilder();
+        using var builder = new SourceBuilder();
         BindMethodSourceBuilder.BuildSource(builder, group.Methods);
         context.AddSource(group.HintName, builder);
     }

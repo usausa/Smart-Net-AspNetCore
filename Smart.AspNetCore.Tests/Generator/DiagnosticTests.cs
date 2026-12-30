@@ -130,6 +130,22 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void San0005FileLocalContainingTypeEmitsDiagnostic()
+    {
+        const string source = Head + """
+            internal sealed class Target { public int Id { get; set; } }
+
+            file static partial class Binder
+            {
+                [Bind]
+                public static partial Target Bind(IQueryCollection query);
+            }
+            """;
+
+        Assert.Equal(["CS8795", "SAN0005"], CompilationHelper.GetProblemIds(source).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void San0006AbstractTargetEmitsDiagnostic()
     {
         const string source = Head + """
