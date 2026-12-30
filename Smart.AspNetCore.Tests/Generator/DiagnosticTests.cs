@@ -146,7 +146,7 @@ public class DiagnosticTests
     }
 
     [Fact]
-    public void San0006AbstractTargetEmitsDiagnostic()
+    public void San0008AbstractTargetEmitsDiagnostic()
     {
         const string source = Head + """
             internal abstract class Target { public int Id { get; set; } }
@@ -158,11 +158,11 @@ public class DiagnosticTests
             }
             """;
 
-        AssertReported("SAN0006", source);
+        AssertReported("SAN0008", source);
     }
 
     [Fact]
-    public void San0007TargetWithoutParameterlessConstructorEmitsDiagnostic()
+    public void San0009TargetWithoutParameterlessConstructorEmitsDiagnostic()
     {
         const string source = Head + """
             internal sealed class Target
@@ -179,13 +179,13 @@ public class DiagnosticTests
             }
             """;
 
-        AssertReported("SAN0007", source);
+        AssertReported("SAN0009", source);
     }
 
     [Theory]
     [InlineData("private protected Target() { }")]
     [InlineData("[System.Obsolete(\"Use another\", true)] public Target() { }")]
-    public void San0007UncallableConstructorEmitsDiagnostic(string constructor)
+    public void San0009UncallableConstructorEmitsDiagnostic(string constructor)
     {
         var source = Head + $$"""
             internal class Target
@@ -202,11 +202,11 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["SAN0007"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["SAN0009"], CompilationHelper.GetProblemIds(source));
     }
 
     [Fact]
-    public void San0007NullableStructTargetEmitsDiagnostic()
+    public void San0009NullableStructTargetEmitsDiagnostic()
     {
         const string source = Head + """
             internal struct Target { public int Id { get; set; } }
@@ -218,7 +218,7 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["SAN0007"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["SAN0009"], CompilationHelper.GetProblemIds(source));
     }
 
     // ------------------------------------------------------------
@@ -235,9 +235,9 @@ public class DiagnosticTests
     [InlineData("void Bind(IQueryCollection query, TX target)")]
     [InlineData("StructTarget Bind(IQueryCollection query, in StructTarget target)")]
     [InlineData("StructTarget? Bind(IQueryCollection query, StructTarget? target)")]
-    public void San0010UnbindableTargetEmitsDiagnostic(string method)
+    public void San0006UnbindableTargetEmitsDiagnostic(string method)
     {
-        Assert.Equal(["SAN0010"], CompilationHelper.GetProblemIds(TargetSource(method)));
+        Assert.Equal(["SAN0006"], CompilationHelper.GetProblemIds(TargetSource(method)));
     }
 
     [Theory]
@@ -258,9 +258,9 @@ public class DiagnosticTests
     [InlineData("int Bind(IQueryCollection query, ClassTarget target)")]
     [InlineData("ClassTarget Bind(IQueryCollection query, ITarget target)")]
     [InlineData("System.Threading.Tasks.Task<ClassTarget> Bind(IQueryCollection query, ClassTarget target)")]
-    public void San0011ReturnTypeMismatchEmitsDiagnostic(string method)
+    public void San0007ReturnTypeMismatchEmitsDiagnostic(string method)
     {
-        Assert.Equal(["SAN0011"], CompilationHelper.GetProblemIds(TargetSource(method)));
+        Assert.Equal(["SAN0007"], CompilationHelper.GetProblemIds(TargetSource(method)));
     }
 
     // ------------------------------------------------------------
@@ -271,7 +271,7 @@ public class DiagnosticTests
     [InlineData("Outer.PrivateConverter")]
     [InlineData("FileConverter")]
     [InlineData("OpenConverter<>")]
-    public void San0012ConverterNotReferableEmitsDiagnostic(string converter)
+    public void San0010ConverterNotReferableEmitsDiagnostic(string converter)
     {
         var source = Head + $$"""
             file static class FileConverter
@@ -305,7 +305,7 @@ public class DiagnosticTests
             }
             """;
 
-        Assert.Equal(["SAN0012"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["SAN0010"], CompilationHelper.GetProblemIds(source));
     }
 
     [Theory]
@@ -388,7 +388,7 @@ public class DiagnosticTests
     // ------------------------------------------------------------
 
     [Fact]
-    public void San0009UnconvertiblePropertyEmitsDiagnostic()
+    public void San0012UnconvertiblePropertyEmitsDiagnostic()
     {
         var result = CompilationHelper.RunGenerator(Head + """
             internal sealed class SampleTarget
@@ -405,12 +405,12 @@ public class DiagnosticTests
             }
             """);
 
-        var reported = Assert.Single(result.Diagnostics, static x => x.Id == "SAN0009");
+        var reported = Assert.Single(result.Diagnostics, static x => x.Id == "SAN0012");
         Assert.Contains("Builder", reported.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void San0009ConvertiblePropertiesReportEmitsNoDiagnostic()
+    public void San0012ConvertiblePropertiesReportEmitsNoDiagnostic()
     {
         var result = CompilationHelper.RunGenerator(Head + """
             internal sealed class ConvertibleTarget
@@ -428,7 +428,7 @@ public class DiagnosticTests
             """);
 
         CompilationHelper.AssertNoGeneratorErrors(result);
-        Assert.DoesNotContain(result.Diagnostics, static x => x.Id == "SAN0009");
+        Assert.DoesNotContain(result.Diagnostics, static x => x.Id == "SAN0012");
         Assert.Contains("ToInt32", result.GeneratedCode, StringComparison.Ordinal);
     }
 

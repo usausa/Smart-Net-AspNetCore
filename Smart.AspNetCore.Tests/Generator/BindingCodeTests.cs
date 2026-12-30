@@ -224,7 +224,7 @@ public class BindingCodeTests
     }
 
     [Fact]
-    public void San0007RequiredMemberWithFactoryEmitsDiagnostic()
+    public void San0009RequiredMemberWithFactoryEmitsDiagnostic()
     {
         const string source = Head + """
             internal sealed class SearchRequest
@@ -239,7 +239,7 @@ public class BindingCodeTests
             }
             """;
 
-        Assert.Equal(["SAN0007"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["SAN0009"], CompilationHelper.GetProblemIds(source));
     }
 
     [Fact]
@@ -328,9 +328,9 @@ public class BindingCodeTests
         const string source = Head + """
             internal sealed class SearchRequest
             {
-            #pragma warning disable SAN0009
+            #pragma warning disable SAN0012
                 public System.Text.StringBuilder Builder { get; set; } = new();
-            #pragma warning restore SAN0009
+            #pragma warning restore SAN0012
             }
 
             internal static partial class Binder
@@ -340,7 +340,7 @@ public class BindingCodeTests
             }
             """;
 
-        Assert.DoesNotContain("SAN0009", CompilationHelper.GetProblemIds(source));
+        Assert.DoesNotContain("SAN0012", CompilationHelper.GetProblemIds(source));
     }
 
     [Fact]
@@ -488,11 +488,11 @@ public class BindingCodeTests
     }
 
     // ------------------------------------------------------------
-    // SAN0008 : type names differing only in case
+    // SAN0011 : type names differing only in case
     // ------------------------------------------------------------
 
     [Fact]
-    public void San0008CaseOnlyTypeNamesGenerateTheFirstOnly()
+    public void San0011CaseOnlyTypeNamesGenerateTheFirstOnly()
     {
         const string source = Head + """
             internal sealed class SearchRequest
@@ -515,7 +515,7 @@ public class BindingCodeTests
 
         var problems = CompilationHelper.GetProblemIds(source);
 
-        Assert.Contains("SAN0008", problems);
+        Assert.Contains("SAN0011", problems);
         Assert.DoesNotContain("CS8785", problems);
     }
 
