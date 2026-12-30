@@ -51,6 +51,14 @@ public sealed class StrictBinderTests
     }
 
     [Fact]
+    public void EmptyValueForNonNullableThrowsFormatException()
+    {
+        var query = new QueryCollection(new Dictionary<string, StringValues> { ["Page"] = string.Empty });
+
+        Assert.Throws<FormatException>(() => StrictBinder.BindStrict(query));
+    }
+
+    [Fact]
     public void ValidArrayBindsCorrectly()
     {
         var query = new QueryCollection(new Dictionary<string, StringValues> { ["Values"] = [with(ValidArrayInput)] });

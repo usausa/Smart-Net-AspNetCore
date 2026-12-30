@@ -37,6 +37,26 @@ public sealed class StrictEnumConverterTests
         Assert.Equal("\"Blue\"", json);
     }
 
+    [Theory]
+    [InlineData((Color)99)]
+    [InlineData((Color)(-1))]
+    public void WriteUndefinedValueThrowsJsonException(Color value)
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(value, Options));
+    }
+
+    [Fact]
+    public void WriteUndefinedFlagThrowsJsonException()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize((AccessModes)7, Options));
+    }
+
+    [Fact]
+    public void WriteFlagsCombinationProducesNames()
+    {
+        Assert.Equal("\"Read, Write\"", JsonSerializer.Serialize(AccessModes.Read | AccessModes.Write, Options));
+    }
+
     [Fact]
     public void ReadInvalidNameThrowsJsonException()
     {

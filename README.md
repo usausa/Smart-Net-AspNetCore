@@ -44,8 +44,8 @@ Supported sources are `IQueryCollection`, `IFormCollection`, `IHeaderDictionary`
 ### Conversion
 
 Values are converted by `DefaultStringConverter` using `InvariantCulture`, so binding does not depend
-on the server locale. By default a conversion failure falls back to the type default. Set `Strict` to
-reject invalid input instead:
+on the server locale. By default a conversion failure falls back to the type default (`null` for
+nullable types). Set `Strict` to reject invalid input instead:
 
 ```csharp
 [Bind(Strict = true)]
@@ -55,7 +55,7 @@ public static partial SearchRequest BindSearch(IQueryCollection query);
 With `Strict`, a failed conversion throws `FormatException` instead of silently producing a default
 value, which lets invalid input be distinguished from a legitimate default. `DefaultStringConverter`
 exposes both forms directly as well: `ToInt32(span)` (lenient) and `TryToInt32(span, out var value)`
-(strict).
+(strict). An empty value for a nullable type is bound as `null` even with `Strict`.
 
 A custom converter can be supplied with `[BindConverter(typeof(...))]`. Custom converters are not
 affected by `Strict`, because they return the converted value directly and cannot report failure.
@@ -73,7 +73,8 @@ original body, so large responses are not buffered in memory.
 
 ## KanaConvertAttribute
 
-`AddKanaConvertModelBinder()` converts the value of a `[KanaConvert]` property on model binding.
+`AddKanaConvertModelBinder()` converts the value of a `[KanaConvert]` property or parameter on model
+binding. `[FromBody]` values are not converted.
 `ModelState` holds the converted value, so a redisplayed form shows it.
 
 Client-side validation sees the value before conversion, so a `[KanaConvert]` property emits only

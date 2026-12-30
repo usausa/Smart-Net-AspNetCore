@@ -3,7 +3,10 @@ namespace Smart.AspNetCore.ModelBinding;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Binders;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using Smart.Text.Japanese;
 
@@ -34,7 +37,7 @@ public sealed class KanaConvertModelBinder : IModelBinder
 
         var converted = KanaConverter.Convert(value, option);
         bindingContext.ModelState.SetModelValue(bindingContext.ModelName, new ValueProviderResult(converted, valueProviderResult.Culture));
-        bindingContext.Result = ModelBindingResult.Success(converted);
+        bindingContext.Result = ModelBindingResult.Success(bindingContext.ModelMetadata.ConvertEmptyStringToNull && String.IsNullOrWhiteSpace(converted) ? null : converted);
         return Task.CompletedTask;
     }
 }
@@ -49,7 +52,7 @@ public sealed class KanaConvertModelBinderProvider : IModelBinderProvider
         }
 
         var attribute = context.Metadata is DefaultModelMetadata meta
-            ? meta.Attributes.PropertyAttributes?.OfType<KanaConvertAttribute>().FirstOrDefault()
+            ? meta.Attributes.Attributes.OfType<KanaConvertAttribute>().FirstOrDefault()
             : null;
 
         if (attribute is null)
@@ -57,6 +60,14 @@ public sealed class KanaConvertModelBinderProvider : IModelBinderProvider
             return null;
         }
 
-        return new KanaConvertModelBinder(attribute.Option);
+        var source = context.BindingInfo.BindingSource;
+        if ((source is null) || !source.IsGreedy)
+        {
+            return new KanaConvertModelBinder(attribute.Option);
+        }
+
+        return source.CanAcceptDataFrom(BindingSource.Header)
+            ? new HeaderModelBinder(context.Services.GetRequiredService<ILoggerFactory>(), new KanaConvertModelBinder(attribute.Option))
+            : null;
     }
 }

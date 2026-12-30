@@ -13,7 +13,6 @@ public static class HttpStatusExceptionExtensions
     }
 
     public static T NotFoundIf<T>(this T value, Func<T, bool> func)
-        where T : class
     {
         if (func(value))
         {

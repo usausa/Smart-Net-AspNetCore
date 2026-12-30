@@ -5,7 +5,7 @@ using System.Globalization;
 
 public static class DefaultStringConverter
 {
-    // Strict
+    // Lenient
 
     public static bool ToBoolean(ReadOnlySpan<char> value) =>
         Boolean.TryParse(value, out var result) && result;
@@ -66,9 +66,9 @@ public static class DefaultStringConverter
 
     public static T ToEnum<T>(ReadOnlySpan<char> value)
         where T : struct, Enum =>
-        Enum.TryParse<T>(value, ignoreCase: true, out var result) ? result : default;
+        TryToEnum<T>(value, out var result) ? result : default;
 
-    // Try
+    // Strict
 
     public static bool TryToBoolean(ReadOnlySpan<char> value, out bool result) =>
         Boolean.TryParse(value, out result);
@@ -137,6 +137,21 @@ public static class DefaultStringConverter
         Guid.TryParse(value, out result);
 
     public static bool TryToEnum<T>(ReadOnlySpan<char> value, out T result)
-        where T : struct, Enum =>
-        Enum.TryParse(value, ignoreCase: true, out result);
+        where T : struct, Enum
+    {
+        if (Enum.TryParse(value, ignoreCase: true, out result) && (Enum.IsDefined(result) || IsNamed(result)))
+        {
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    private static bool IsNamed<T>(T value)
+        where T : struct, Enum
+    {
+        var name = value.ToString();
+        return Char.IsAsciiLetter(name[0]) || (name != value.ToString("D"));
+    }
 }

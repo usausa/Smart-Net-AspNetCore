@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using Smart.AspNetCore.Logging;
 
@@ -23,6 +24,9 @@ public sealed class RequestResponseDumpMiddlewareTests
         builder.Logging.SetMinimumLevel(minimumLevel);
         return builder;
     }
+
+    private static ILoggerFactory CreateLoggerFactory(ListLoggerProvider logs) =>
+        LoggerFactory.Create(builder => builder.AddProvider(logs).SetMinimumLevel(LogLevel.Debug));
 
     [Fact]
     public async Task WhenDebugEnabledThenResponseBodyIsPreservedAndDumped()
@@ -67,6 +71,36 @@ public sealed class RequestResponseDumpMiddlewareTests
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal("ok", json.GetProperty("message").GetString());
         Assert.DoesNotContain(logs.Entries, static x => x.Message.Contains("dump", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task WhenRequestIsAbortedThenDumpIsCanceled()
+    {
+        // Arrange
+        using var logs = new ListLoggerProvider();
+        using var loggerFactory = CreateLoggerFactory(logs);
+        var called = false;
+        var middleware = new RequestResponseDumpMiddleware(
+            _ =>
+            {
+                called = true;
+                return Task.CompletedTask;
+            },
+            loggerFactory.CreateLogger<RequestResponseDumpMiddleware>(),
+            Options.Create(new RequestResponseDumpOptions()));
+        var context = new DefaultHttpContext
+        {
+            RequestAborted = new CancellationToken(true),
+            Request =
+            {
+                ContentType = "application/json",
+                Body = new MemoryStream("{}"u8.ToArray())
+            }
+        };
+
+        // Act / Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => middleware.Invoke(context));
+        Assert.False(called);
     }
 
     [Fact]

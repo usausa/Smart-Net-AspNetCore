@@ -34,7 +34,7 @@ public sealed class RequestResponseDumpMiddleware
         {
             if (IsDumpTarget(context.Request.ContentType))
             {
-                await DumpRequestAsync(context.Request).ConfigureAwait(false);
+                await DumpRequestAsync(context.Request, context.RequestAborted).ConfigureAwait(false);
             }
 
             var originalBodyStream = context.Response.Body;
@@ -66,7 +66,7 @@ public sealed class RequestResponseDumpMiddleware
         }
     }
 
-    private async ValueTask DumpRequestAsync(HttpRequest request)
+    private async ValueTask DumpRequestAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         request.EnableBuffering();
 
@@ -82,7 +82,7 @@ public sealed class RequestResponseDumpMiddleware
             var read = 0;
             while (read < maxBytes)
             {
-                var count = await request.Body.ReadAsync(buffer.AsMemory(read, maxBytes - read)).ConfigureAwait(false);
+                var count = await request.Body.ReadAsync(buffer.AsMemory(read, maxBytes - read), cancellationToken).ConfigureAwait(false);
                 if (count == 0)
                 {
                     break;

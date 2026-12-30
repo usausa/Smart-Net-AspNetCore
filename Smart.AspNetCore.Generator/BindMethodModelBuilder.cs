@@ -275,7 +275,8 @@ internal static class BindMethodModelBuilder
             }
 
             // Unwrap arrays and nullable types
-            var assignmentType = arrayType is not null ? UnwrapNullable(arrayType.ElementType) : UnwrapNullable(propertyType);
+            var valueType = arrayType is not null ? arrayType.ElementType : propertyType;
+            var assignmentType = UnwrapNullable(valueType);
 
             // Resolve converter
             var propertyConverter = GetConverterType(member);
@@ -295,7 +296,8 @@ internal static class BindMethodModelBuilder
                 assignmentType.TypeKind == TypeKind.Enum,
                 typeName,
                 methodName,
-                returnsNullable));
+                returnsNullable,
+                !SymbolEqualityComparer.Default.Equals(assignmentType, valueType)));
         }
 
         return properties;

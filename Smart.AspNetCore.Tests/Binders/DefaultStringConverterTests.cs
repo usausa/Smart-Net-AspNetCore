@@ -2,6 +2,14 @@ namespace Smart.AspNetCore.Binders;
 
 public sealed class DefaultStringConverterTests
 {
+    [Flags]
+    public enum AccessModes
+    {
+        None = 0,
+        Read = 1,
+        Write = 2
+    }
+
     [Fact]
     public void ToInt32ReturnsZeroForInvalidInput()
     {
@@ -57,6 +65,44 @@ public sealed class DefaultStringConverterTests
     {
         Assert.True(DefaultStringConverter.TryToEnum<DayOfWeek>("Monday", out var result));
         Assert.Equal(DayOfWeek.Monday, result);
+    }
+
+    [Theory]
+    [InlineData("99")]
+    [InlineData("-1")]
+    public void TryToEnumReturnsFalseForUndefinedNumber(string value)
+    {
+        Assert.False(DefaultStringConverter.TryToEnum<DayOfWeek>(value, out var result));
+        Assert.Equal(DayOfWeek.Sunday, result);
+    }
+
+    [Fact]
+    public void TryToEnumReturnsTrueForDefinedNumber()
+    {
+        Assert.True(DefaultStringConverter.TryToEnum<DayOfWeek>("1", out var result));
+        Assert.Equal(DayOfWeek.Monday, result);
+    }
+
+    [Theory]
+    [InlineData("Read,Write")]
+    [InlineData("3")]
+    public void TryToEnumReturnsTrueForFlagsCombination(string value)
+    {
+        Assert.True(DefaultStringConverter.TryToEnum<AccessModes>(value, out var result));
+        Assert.Equal(AccessModes.Read | AccessModes.Write, result);
+    }
+
+    [Fact]
+    public void TryToEnumReturnsFalseForUndefinedFlag()
+    {
+        Assert.False(DefaultStringConverter.TryToEnum<AccessModes>("7", out var result));
+        Assert.Equal(AccessModes.None, result);
+    }
+
+    [Fact]
+    public void ToEnumReturnsDefaultForUndefinedNumber()
+    {
+        Assert.Equal(DayOfWeek.Sunday, DefaultStringConverter.ToEnum<DayOfWeek>("99"));
     }
 
     [Fact]

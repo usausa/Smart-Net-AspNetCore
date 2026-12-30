@@ -8,4 +8,5 @@ internal sealed record PropertyModel(
     bool IsEnum,
     string ConverterMethodTypeName,
     string? ConverterMethodName,
-    bool ConverterReturnsNullable = false);
+    bool ConverterReturnsNullable = false,
+    bool IsNullableValue = false);

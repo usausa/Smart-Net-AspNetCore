@@ -1,9 +1,11 @@
 namespace Smart.AspNetCore.Json;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+[RequiresDynamicCode("StrictEnumConverter creates a converter for each enum type at runtime. Use JsonStringEnumConverter<TEnum> in Native AOT.")]
 public sealed class StrictEnumConverter : JsonConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
@@ -36,7 +38,13 @@ public sealed class StrictEnumConverter : JsonConverterFactory
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
         {
-            writer.WriteStringValue(value.ToString());
+            var name = value.ToString();
+            if (!Char.IsAsciiLetter(name[0]) && !Enum.IsDefined(typeof(T), value) && (name == value.ToString("D")))
+            {
+                throw new JsonException($"Invalid enum value. value=[{name}], type=[{typeof(T)}]");
+            }
+
+            writer.WriteStringValue(name);
         }
     }
 #pragma warning restore CA1812

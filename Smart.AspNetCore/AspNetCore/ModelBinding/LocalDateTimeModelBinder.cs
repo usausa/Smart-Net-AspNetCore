@@ -18,6 +18,18 @@ public sealed class LocalDateTimeModelBinder : IModelBinder
             {
                 bindingContext.Result = ModelBindingResult.Success(DateTime.SpecifyKind(date, DateTimeKind.Local));
             }
+            else if (!String.IsNullOrWhiteSpace(value.FirstValue))
+            {
+                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, new FormatException(), bindingContext.ModelMetadata);
+            }
+            else if (bindingContext.ModelMetadata.IsReferenceOrNullableType)
+            {
+                bindingContext.Result = ModelBindingResult.Success(null);
+            }
+            else
+            {
+                bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, bindingContext.ModelMetadata.ModelBindingMessageProvider.ValueMustNotBeNullAccessor(value.ToString()));
+            }
         }
 
         return Task.CompletedTask;

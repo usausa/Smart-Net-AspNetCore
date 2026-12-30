@@ -231,6 +231,21 @@ internal static class BindMethodSourceBuilder
 
     private static void AppendConvertedAssignment(SourceBuilder builder, PropertyModel property, string valueExpression, string assignTarget, string tempName)
     {
+        if (property.IsNullableValue && (property.ConverterMethodTypeName == BindMethodModelBuilder.DefaultConverterTypeName))
+        {
+            builder
+                .Indent()
+                .Append(assignTarget)
+                .Append(" = ");
+            AppendTryConvertCall(builder, property, valueExpression, tempName);
+            builder
+                .Append(" ? ")
+                .Append(tempName)
+                .Append(" : null;")
+                .NewLine();
+            return;
+        }
+
         if (!property.ConverterReturnsNullable)
         {
             builder
@@ -274,14 +289,45 @@ internal static class BindMethodSourceBuilder
 
     private static void AppendStrictConversion(SourceBuilder builder, PropertyModel property, string valueExpression, string assignTarget, string tempName)
     {
+        builder.Indent().Append("if (");
+        AppendTryConvertCall(builder, property, valueExpression, tempName);
+        builder.Append(")").NewLine();
+        builder.BeginScope();
+        builder.Indent().Append(assignTarget).Append(" = ").Append(tempName).Append(";").NewLine();
+        builder.EndScope();
+
+        if (property.IsNullableValue)
+        {
+            builder
+                .Indent()
+                .Append("else if (global::System.MemoryExtensions.IsWhiteSpace(")
+                .Append(valueExpression)
+                .Append("))")
+                .NewLine();
+            builder.BeginScope();
+            builder.Indent().Append(assignTarget).Append(" = null;").NewLine();
+            builder.EndScope();
+        }
+
+        builder.Indent().Append("else").NewLine();
+        builder.BeginScope();
         builder
             .Indent()
-            .Append("if (!")
+            .Append("throw new global::System.FormatException(\"Failed to convert property '")
+            .Append(property.Name)
+            .Append("'.\");")
+            .NewLine();
+        builder.EndScope();
+    }
+
+    private static void AppendTryConvertCall(SourceBuilder builder, PropertyModel property, string valueExpression, string tempName)
+    {
+        builder
             .Append(property.ConverterMethodTypeName)
             .Append(".Try")
             .Append(property.ConverterMethodName!);
 
-        if (property.IsEnum && (property.ConverterMethodTypeName == BindMethodModelBuilder.DefaultConverterTypeName))
+        if (property.IsEnum)
         {
             builder
                 .Append("<")
@@ -294,23 +340,7 @@ internal static class BindMethodSourceBuilder
             .Append(valueExpression)
             .Append(", out var ")
             .Append(tempName)
-            .Append("))")
-            .NewLine();
-        builder.BeginScope();
-        builder
-            .Indent()
-            .Append("throw new global::System.FormatException(\"Failed to convert property '")
-            .Append(property.Name)
-            .Append("'.\");")
-            .NewLine();
-        builder.EndScope();
-        builder
-            .Indent()
-            .Append(assignTarget)
-            .Append(" = ")
-            .Append(tempName)
-            .Append(";")
-            .NewLine();
+            .Append(")");
     }
 
     private static string TargetMember(MethodModel method, PropertyModel property) =>
