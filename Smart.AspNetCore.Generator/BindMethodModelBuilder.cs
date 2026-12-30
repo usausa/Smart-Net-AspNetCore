@@ -70,7 +70,6 @@ internal static class BindMethodModelBuilder
                         string.Empty,
                         EquatableArray<PropertyModel>.Empty,
                         false,
-                        EquatableArray<DiagnosticInfo>.Empty,
                         IsFallback: true,
                         TypeName: typeName),
                     new EquatableArray<DiagnosticInfo>([error]));
@@ -114,6 +113,20 @@ internal static class BindMethodModelBuilder
             return Fallback(new DiagnosticInfo(Diagnostics.NestedContainingType, syntax.Identifier.GetLocation(), containingType.Name));
         }
 
+        var semanticModel = context.SemanticModel;
+        var position = syntax.SpanStart;
+
+        if ((pattern != BindingPattern.Factory) && !CanReceiveBinding(symbol.Parameters[1], pattern))
+        {
+            return Fallback(new DiagnosticInfo(Diagnostics.UnbindableTarget, syntax.Identifier.GetLocation(), symbol.Name, targetType.ToDisplayString()));
+        }
+
+        if ((pattern == BindingPattern.ReturnInstance) &&
+            !semanticModel.Compilation.ClassifyCommonConversion(targetType, symbol.ReturnType).IsImplicit)
+        {
+            return Fallback(new DiagnosticInfo(Diagnostics.ReturnTypeMismatch, syntax.Identifier.GetLocation(), symbol.Name, targetType.ToDisplayString()));
+        }
+
         // The factory pattern creates the instance in generated code, so it must be constructible.
         if (pattern == BindingPattern.Factory)
         {
@@ -122,7 +135,7 @@ internal static class BindMethodModelBuilder
                 return Fallback(new DiagnosticInfo(Diagnostics.AbstractTargetType, syntax.Identifier.GetLocation(), targetType.Name));
             }
 
-            if (!HasAccessibleParameterlessConstructor(targetType))
+            if (!HasAccessibleParameterlessConstructor(semanticModel, position, targetType))
             {
                 return Fallback(new DiagnosticInfo(Diagnostics.NoParameterlessConstructor, syntax.Identifier.GetLocation(), targetType.Name));
             }
@@ -136,23 +149,24 @@ internal static class BindMethodModelBuilder
 
         // Gather ignores
         var ignoredNames = new HashSet<string>(StringComparer.Ordinal);
-        GetIgnoreMemberNames(ignoredNames, symbol);
-        GetIgnoreMemberNames(ignoredNames, targetType);
+        GetIgnoreMemberNames(ignoredNames, symbol.GetAttributes());
+        GetIgnoreMemberNames(ignoredNames, targetType.GetAttributes(inherit: true));
 
         // Gather converters
-        var methodConverter = GetConverterType(symbol);
-        var containingConverter = GetConverterType(containingType);
-        var targetConverter = GetConverterType(targetType);
+        var diagnostics = new List<DiagnosticInfo>();
+        var binding = new BindingContext(semanticModel, position, containingType, syntax.Identifier.GetLocation(), diagnostics);
+        var methodConverter = GetConverterType(binding, symbol.GetAttributes());
+        var containingConverter = GetConverterType(binding, containingType.GetAttributes(inherit: true));
+        var targetConverter = GetConverterType(binding, targetType.GetAttributes(inherit: true));
 
         // Gather properties
-        var diagnostics = new List<DiagnosticInfo>();
-        var properties = GetProperties(context.SemanticModel, syntax.SpanStart, targetType, ignoredNames, targetConverter, methodConverter, containingConverter, diagnostics);
+        var properties = GetProperties(binding, targetType, ignoredNames, targetConverter, methodConverter, containingConverter);
 
         var strict = GetStrictOption(context.Attributes);
 
         var targetTypeName = targetType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
-        return Results.Success(new MethodModel(
+        var model = new MethodModel(
             ns,
             containingTypes,
             hintName,
@@ -164,9 +178,23 @@ internal static class BindMethodModelBuilder
             sourceParameterName,
             new EquatableArray<PropertyModel>(properties),
             strict,
-            new EquatableArray<DiagnosticInfo>(diagnostics),
             TargetNullable: targetNullable,
-            TypeName: typeName));
+            TypeName: typeName);
+        return diagnostics.Count == 0
+            ? Results.Success(model)
+            : new Result<MethodModel>(model, new EquatableArray<DiagnosticInfo>(diagnostics));
+    }
+
+    private static bool CanReceiveBinding(IParameterSymbol target, BindingPattern pattern)
+    {
+        if ((target.Type is not INamedTypeSymbol) || IsNullableValueType(target.Type) || (target.RefKind == RefKind.Out))
+        {
+            return false;
+        }
+
+        return !target.Type.IsValueType ||
+               (target.RefKind == RefKind.Ref) ||
+               ((target.RefKind == RefKind.None) && (pattern == BindingPattern.ReturnInstance));
     }
 
     private static string? GetSourceValueKind(ITypeSymbol type)
@@ -216,28 +244,26 @@ internal static class BindMethodModelBuilder
     }
 
     private static List<PropertyModel> GetProperties(
-        SemanticModel semanticModel,
-        int position,
+        BindingContext binding,
         ITypeSymbol targetType,
         HashSet<string> ignoredNames,
         ConverterTypeModel? targetConverter,
         ConverterTypeModel? methodConverter,
-        ConverterTypeModel? containingConverter,
-        List<DiagnosticInfo> diagnostics)
+        ConverterTypeModel? containingConverter)
     {
         var properties = new List<PropertyModel>();
 
         foreach (var member in targetType.GetInstanceProperties())
         {
             if ((member.SetMethod is not { IsInitOnly: false } setter) ||
-                (setter.IsObsolete(out var isError) && isError) ||
-                !semanticModel.IsAccessible(position, member) ||
-                !semanticModel.IsAccessible(position, setter))
+                IsObsoleteError(setter) ||
+                !binding.IsAccessible(member) ||
+                !binding.IsAccessible(setter))
             {
                 continue;
             }
 
-            if (ignoredNames.Contains(member.Name) || HasAttribute(member, IgnoreAttributeName))
+            if (ignoredNames.Contains(member.Name) || member.HasAttribute(IgnoreAttributeName, inherit: true))
             {
                 continue;
             }
@@ -273,13 +299,13 @@ internal static class BindMethodModelBuilder
             var assignmentType = UnwrapNullable(valueType);
 
             // Resolve converter
-            var propertyConverter = GetConverterType(member);
+            var propertyConverter = GetConverterType(binding, member.GetAttributes(inherit: true));
             var converterCandidates = DistinctConverterTypes(new[] { propertyConverter, targetConverter, methodConverter, containingConverter });
-            var (typeName, methodName, returnsNullable) = ResolveConverterMethod(converterCandidates, assignmentType);
+            var (typeName, methodName, returnsNullable) = ResolveConverterMethod(binding, converterCandidates, assignmentType);
 
             if ((methodName is null) && (valueKind is PropertyValueKind.Scalar or PropertyValueKind.Array))
             {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.UnconvertibleProperty, member.Locations.FirstOrDefault() ?? Location.None, member.Name));
+                binding.Errors.Add(new DiagnosticInfo(Diagnostics.UnconvertibleProperty, member.Locations.FirstOrDefault() ?? Location.None, member.Name));
             }
 
             properties.Add(new PropertyModel(
@@ -297,14 +323,20 @@ internal static class BindMethodModelBuilder
         return properties;
     }
 
-    private static (string TypeName, string? MethodName, bool ReturnsNullable) ResolveConverterMethod(List<ConverterTypeModel> converterTypes, ITypeSymbol assignmentType)
+    private static (string TypeName, string? MethodName, bool ReturnsNullable) ResolveConverterMethod(BindingContext binding, List<ConverterTypeModel> converterTypes, ITypeSymbol assignmentType)
     {
         var assignmentTypeName = assignmentType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         foreach (var converterType in converterTypes)
         {
-            var method = converterType.Methods.FirstOrDefault(x => x.ReturnTypeName == assignmentTypeName);
-            if (method is not null)
+            var methods = converterType.Methods.Where(x => x.ReturnTypeName == assignmentTypeName).ToList();
+            if (methods.Count > 0)
             {
+                var method = methods[0];
+                if (methods.Count > 1)
+                {
+                    binding.Errors.Add(new DiagnosticInfo(Diagnostics.AmbiguousConverterMethod, binding.Location, converterType.DisplayName, method.Name, assignmentType.ToDisplayString()));
+                }
+
                 return (converterType.TypeName, method.Name, method.ReturnsNullable);
             }
         }
@@ -365,6 +397,9 @@ internal static class BindMethodModelBuilder
         return type;
     }
 
+    private static bool IsNullableValueType(ITypeSymbol type) =>
+        type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+
     private static List<ConverterTypeModel> DistinctConverterTypes(IEnumerable<ConverterTypeModel?> converters)
     {
         var results = new List<ConverterTypeModel>();
@@ -381,17 +416,26 @@ internal static class BindMethodModelBuilder
         return results;
     }
 
-    private static ConverterTypeModel? GetConverterType(ISymbol symbol)
+    private static ConverterTypeModel? GetConverterType(BindingContext binding, ImmutableArray<AttributeData> attributes)
     {
-        foreach (var attribute in symbol.GetAttributes())
+        foreach (var attribute in attributes)
         {
             if ((attribute.AttributeClass?.ToDisplayString() == ConverterAttributeName) &&
                 (attribute.ConstructorArguments.Length == 1) &&
-                (attribute.ConstructorArguments[0].Value is ITypeSymbol type))
+                (attribute.ConstructorArguments[0].Value is INamedTypeSymbol type))
             {
-                var methods = GetConverterMethods(type);
+                if (type.IsUnboundGenericType || !type.CanBeNamedWithin(binding.ContainingType, binding.SemanticModel.Compilation))
+                {
+                    var reference = attribute.ApplicationSyntaxReference;
+                    var location = reference is null ? binding.Location : reference.SyntaxTree.GetLocation(reference.Span);
+                    binding.Errors.Add(new DiagnosticInfo(Diagnostics.ConverterNotReferable, location, type.ToDisplayString()));
+                    return null;
+                }
+
+                var methods = GetConverterMethods(binding, type);
                 return new ConverterTypeModel(
                     type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                    type.ToDisplayString(),
                     new EquatableArray<ConverterMethodModel>(methods));
             }
         }
@@ -399,12 +443,17 @@ internal static class BindMethodModelBuilder
         return null;
     }
 
-    private static List<ConverterMethodModel> GetConverterMethods(ITypeSymbol type)
+    private static List<ConverterMethodModel> GetConverterMethods(BindingContext binding, ITypeSymbol type)
     {
         var methods = new List<ConverterMethodModel>();
         foreach (var member in type.GetMembers().OfType<IMethodSymbol>())
         {
-            if (!member.IsStatic || (member.Parameters.Length != 1) || member.ReturnsVoid)
+            if (!member.IsStatic || (member.MethodKind != MethodKind.Ordinary) || member.IsGenericMethod || (member.Parameters.Length != 1) || member.ReturnsVoid)
+            {
+                continue;
+            }
+
+            if ((member.Parameters[0].RefKind is not (RefKind.None or RefKind.In)) || !binding.IsAccessible(member) || IsObsoleteError(member))
             {
                 continue;
             }
@@ -423,9 +472,9 @@ internal static class BindMethodModelBuilder
         return methods;
     }
 
-    private static void GetIgnoreMemberNames(HashSet<string> names, ISymbol symbol)
+    private static void GetIgnoreMemberNames(HashSet<string> names, ImmutableArray<AttributeData> attributes)
     {
-        foreach (var attribute in symbol.GetAttributes())
+        foreach (var attribute in attributes)
         {
             if ((attribute.AttributeClass?.ToDisplayString() != IgnoreMembersAttributeName) ||
                 (attribute.ConstructorArguments.Length != 1))
@@ -473,9 +522,9 @@ internal static class BindMethodModelBuilder
         return false;
     }
 
-    private static bool HasAccessibleParameterlessConstructor(ITypeSymbol type)
+    private static bool HasAccessibleParameterlessConstructor(SemanticModel semanticModel, int position, ITypeSymbol type)
     {
-        if (type is not INamedTypeSymbol named)
+        if ((type is not INamedTypeSymbol named) || IsNullableValueType(type))
         {
             return false;
         }
@@ -489,9 +538,9 @@ internal static class BindMethodModelBuilder
         foreach (var constructor in named.InstanceConstructors)
         {
             if ((constructor.Parameters.Length == 0) &&
-                (constructor.DeclaredAccessibility != Accessibility.Private) &&
-                (constructor.DeclaredAccessibility != Accessibility.Protected) &&
-                (!hasRequiredMembers || HasAttribute(constructor, SetsRequiredMembersAttributeName)))
+                semanticModel.IsAccessible(position, constructor) &&
+                !IsObsoleteError(constructor) &&
+                (!hasRequiredMembers || constructor.HasAttribute(SetsRequiredMembersAttributeName)))
             {
                 return true;
             }
@@ -500,6 +549,12 @@ internal static class BindMethodModelBuilder
         return false;
     }
 
-    private static bool HasAttribute(ISymbol symbol, string metadataName) =>
-        symbol.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == metadataName);
+    private static bool IsObsoleteError(ISymbol symbol) =>
+        symbol.IsObsolete(out var isError) && isError;
+
+    private readonly record struct BindingContext(SemanticModel SemanticModel, int Position, INamedTypeSymbol ContainingType, Location Location, List<DiagnosticInfo> Errors)
+    {
+        public bool IsAccessible(ISymbol symbol) =>
+            SemanticModel.IsAccessible(Position, symbol);
+    }
 }

@@ -182,6 +182,207 @@ public class DiagnosticTests
         AssertReported("SAN0007", source);
     }
 
+    [Theory]
+    [InlineData("private protected Target() { }")]
+    [InlineData("[System.Obsolete(\"Use another\", true)] public Target() { }")]
+    public void San0007UncallableConstructorEmitsDiagnostic(string constructor)
+    {
+        var source = Head + $$"""
+            internal class Target
+            {
+                {{constructor}}
+
+                public int Id { get; set; }
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial Target Bind(IQueryCollection query);
+            }
+            """;
+
+        Assert.Equal(["SAN0007"], CompilationHelper.GetProblemIds(source));
+    }
+
+    [Fact]
+    public void San0007NullableStructTargetEmitsDiagnostic()
+    {
+        const string source = Head + """
+            internal struct Target { public int Id { get; set; } }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial Target? Bind(IQueryCollection query);
+            }
+            """;
+
+        Assert.Equal(["SAN0007"], CompilationHelper.GetProblemIds(source));
+    }
+
+    // ------------------------------------------------------------
+    // Target
+    // ------------------------------------------------------------
+
+    [Theory]
+    [InlineData("void Bind(IQueryCollection query, StructTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, in StructTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, ref readonly StructTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, out StructTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, out ClassTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, ref StructTarget? target)")]
+    [InlineData("void Bind(IQueryCollection query, TX target)")]
+    [InlineData("StructTarget Bind(IQueryCollection query, in StructTarget target)")]
+    [InlineData("StructTarget? Bind(IQueryCollection query, StructTarget? target)")]
+    public void San0010UnbindableTargetEmitsDiagnostic(string method)
+    {
+        Assert.Equal(["SAN0010"], CompilationHelper.GetProblemIds(TargetSource(method)));
+    }
+
+    [Theory]
+    [InlineData("void Bind(IQueryCollection query, ref StructTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, ref ClassTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, in ClassTarget target)")]
+    [InlineData("void Bind(IQueryCollection query, ITarget target)")]
+    [InlineData("StructTarget Bind(IQueryCollection query, StructTarget target)")]
+    [InlineData("StructTarget Bind(IQueryCollection query, ref StructTarget target)")]
+    [InlineData("ITarget Bind(IQueryCollection query, ClassTarget target)")]
+    [InlineData("object Bind(IQueryCollection query, StructTarget target)")]
+    public void BindableTargetIsSupported(string method)
+    {
+        Assert.Empty(CompilationHelper.GetProblemIds(TargetSource(method)));
+    }
+
+    [Theory]
+    [InlineData("int Bind(IQueryCollection query, ClassTarget target)")]
+    [InlineData("ClassTarget Bind(IQueryCollection query, ITarget target)")]
+    [InlineData("System.Threading.Tasks.Task<ClassTarget> Bind(IQueryCollection query, ClassTarget target)")]
+    public void San0011ReturnTypeMismatchEmitsDiagnostic(string method)
+    {
+        Assert.Equal(["SAN0011"], CompilationHelper.GetProblemIds(TargetSource(method)));
+    }
+
+    // ------------------------------------------------------------
+    // Converter
+    // ------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Outer.PrivateConverter")]
+    [InlineData("FileConverter")]
+    [InlineData("OpenConverter<>")]
+    public void San0012ConverterNotReferableEmitsDiagnostic(string converter)
+    {
+        var source = Head + $$"""
+            file static class FileConverter
+            {
+                public static int ToValue(System.ReadOnlySpan<char> value) => 1;
+            }
+
+            internal static class OpenConverter<TX>
+            {
+                public static int ToValue(System.ReadOnlySpan<char> value) => 1;
+            }
+
+            internal sealed class Outer
+            {
+                private static class PrivateConverter
+                {
+                    public static int ToValue(System.ReadOnlySpan<char> value) => 1;
+                }
+
+                internal sealed class Target
+                {
+                    [BindConverter(typeof({{converter}}))]
+                    public int Id { get; set; }
+                }
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial Outer.Target Bind(IQueryCollection query);
+            }
+            """;
+
+        Assert.Equal(["SAN0012"], CompilationHelper.GetProblemIds(source));
+    }
+
+    [Theory]
+    [InlineData("public static Value Second(System.ReadOnlySpan<char> value) => new();")]
+    [InlineData("public static Value? Second(System.ReadOnlySpan<char> value) => null;")]
+    public void San0013AmbiguousConverterMethodUsesTheFirst(string method)
+    {
+        var source = ConverterSource("public static Value First(System.ReadOnlySpan<char> value) => new(); " + method);
+
+        Assert.Equal(["SAN0013"], CompilationHelper.GetProblemIds(source));
+        Assert.Contains("global::Converter.First(", CompilationHelper.RunGenerator(source).GeneratedCode, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("private static Value Other(System.ReadOnlySpan<char> value) => new();")]
+    [InlineData("[System.Obsolete(\"Use another\", true)] public static Value Other(System.ReadOnlySpan<char> value) => new();")]
+    [InlineData("public static Value Other<TX>(System.ReadOnlySpan<char> value) => new();")]
+    [InlineData("public static Value Other(ref System.ReadOnlySpan<char> value) => new();")]
+    public void UncallableConverterMethodIsNotSelected(string method)
+    {
+        var source = ConverterSource(method + " public static Value ToValue(System.ReadOnlySpan<char> value) => new();");
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.Contains("global::Converter.ToValue(", CompilationHelper.RunGenerator(source).GeneratedCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConversionOperatorIsNotSelected()
+    {
+        const string source = Head + """
+            internal sealed class Value
+            {
+                public static explicit operator Value(System.ReadOnlySpan<char> value) => new();
+
+                public static Value ToValue(System.ReadOnlySpan<char> value) => new();
+            }
+
+            internal sealed class Target
+            {
+                [BindConverter(typeof(Value))]
+                public Value Item { get; set; } = new();
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial Target Bind(IQueryCollection query);
+            }
+            """;
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.Contains("global::Value.ToValue(", CompilationHelper.RunGenerator(source).GeneratedCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrivateConverterNestedInBindClassIsSupported()
+    {
+        const string source = Head + """
+            internal sealed class Target { public int Id { get; set; } }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                [BindConverter(typeof(Converter))]
+                public static partial Target Bind(IQueryCollection query);
+
+                private static class Converter
+                {
+                    public static int ToValue(System.ReadOnlySpan<char> value) => 1;
+                }
+            }
+            """;
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.Contains("global::Binder.Converter.ToValue(", CompilationHelper.RunGenerator(source).GeneratedCode, StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------
     // Property binding
     // ------------------------------------------------------------
@@ -271,6 +472,41 @@ public class DiagnosticTests
         CompilationHelper.AssertNoGeneratorErrors(result);
         Assert.DoesNotContain(result.Diagnostics, static x => x.Id.StartsWith("SAN", StringComparison.Ordinal));
     }
+
+    private static string TargetSource(string method) =>
+        "#nullable enable\n" + Head + $$"""
+            internal interface ITarget { int Id { get; set; } }
+
+            internal sealed class ClassTarget : ITarget { public int Id { get; set; } }
+
+            internal struct StructTarget : ITarget { public int Id { get; set; } }
+
+            internal static partial class Binder<TX>
+                where TX : ITarget
+            {
+                [Bind]
+                public static partial {{method}};
+            }
+            """;
+
+    private static string ConverterSource(string methods) =>
+        "#nullable enable\n" + Head + $$"""
+            internal sealed class Value;
+
+            internal sealed class Target { public Value? Item { get; set; } }
+
+            internal sealed class Converter
+            {
+                {{methods}}
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                [BindConverter(typeof(Converter))]
+                public static partial Target Bind(IQueryCollection query);
+            }
+            """;
 
     private static void AssertReported(string expectedId, string source)
     {

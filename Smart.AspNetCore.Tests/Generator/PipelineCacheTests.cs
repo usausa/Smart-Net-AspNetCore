@@ -21,6 +21,25 @@ public sealed class PipelineCacheTests
         }
         """;
 
+    private const string DiagnosticSource =
+        """
+        using Microsoft.AspNetCore.Http;
+        using Smart.AspNetCore.Binders;
+
+        internal sealed class SampleTarget
+        {
+            public int Id { get; set; }
+
+            public System.Text.StringBuilder Builder { get; set; } = new();
+        }
+
+        internal static partial class SampleBinder
+        {
+            [Bind]
+            public static partial SampleTarget BindSample(IQueryCollection query);
+        }
+        """;
+
     private const string UnrelatedSource =
         """
         namespace Other;
@@ -59,6 +78,28 @@ public sealed class PipelineCacheTests
         Assert.Equal(result.FirstGeneratedText, result.SecondGeneratedText);
         Assert.NotEmpty(result.OutputReasons);
         Assert.DoesNotContain(result.OutputReasons, static x => x.IsChanged());
+    }
+
+    [Fact]
+    public void EditAboveKeepsCodeCached()
+    {
+        // Arrange & Act
+        var result = CompilationHelper.RunIncrementalEdit(Source, "\n" + Source);
+
+        // Assert
+        Assert.NotEmpty(result.OutputReasons);
+        Assert.DoesNotContain(result.OutputReasons, static x => x.IsChanged());
+    }
+
+    [Fact]
+    public void EditAboveDiagnosticKeepsCodeCached()
+    {
+        // Arrange & Act
+        var result = CompilationHelper.RunIncrementalEdit(DiagnosticSource, "\n" + DiagnosticSource);
+
+        // Assert
+        Assert.Single(result.OutputReasons, static x => x.IsChanged());
+        Assert.Same(result.FirstResult.Results.Single().GeneratedSources.Single().SourceText, result.SecondResult.Results.Single().GeneratedSources.Single().SourceText);
     }
 
     [Fact]

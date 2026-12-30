@@ -85,4 +85,39 @@ internal static class Diagnostics
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor UnbindableTarget { get; } = new(
+        id: "SAN0010",
+        title: "Target cannot receive bound values",
+        messageFormat: "Values bound to the target do not reach the caller (receive a struct by ref, or return it). method=[{0}], target=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor ReturnTypeMismatch { get; } = new(
+        id: "SAN0011",
+        title: "Return type does not match target",
+        messageFormat: "Target cannot be returned as the return type. method=[{0}], target=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor ConverterNotReferable { get; } = new(
+        id: "SAN0012",
+        title: "Converter type cannot be referenced",
+        messageFormat: "[BindConverter] type must be a closed type accessible from the bind class. type=[{0}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
+
+    public static DiagnosticDescriptor AmbiguousConverterMethod { get; } = new(
+        id: "SAN0013",
+        title: "Converter method is ambiguous",
+        messageFormat: "Converter has multiple methods for the same type, and the first one is used. converter=[{0}], method=[{1}], type=[{2}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 }

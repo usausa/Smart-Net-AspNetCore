@@ -11,3 +11,7 @@
 | SAN0007 | ❌ Error | Bind method creates the target instance, but the target type has no accessible parameterless constructor, or has required members | Add an accessible parameterless constructor (with `[SetsRequiredMembers]` when the type has required members) |
 | SAN0008 | ❌ Error | Type name differs only in case from another type containing `[Bind]` methods, so the generated file names collide; only the first type (in ordinal order) is generated | Rename one of the types |
 | SAN0009 | ⚠️ Warning | Property has no available converter and is silently skipped | Provide a converter, or exclude the property from binding |
+| SAN0010 | ❌ Error | Values bound to the target do not reach the caller: a struct received by value (without returning it) or by `in`, an `out` parameter, or a target that is not a class, struct, or interface (a nullable struct and a type parameter included) | Receive the struct by `ref`, or return the target |
+| SAN0011 | ❌ Error | Bind method returns the target, but the target has no implicit conversion to the return type | Return the target type, or a type it converts to |
+| SAN0012 | ❌ Error | Type given to `[BindConverter]` is not accessible from the class of the bind method, is file-local, or is an open generic type | Make the converter type accessible, or specify a closed type |
+| SAN0013 | ⚠️ Warning | Converter type has multiple methods that return the same type (a nullable one included), and the first declared one is used | Leave one accessible method for each type |

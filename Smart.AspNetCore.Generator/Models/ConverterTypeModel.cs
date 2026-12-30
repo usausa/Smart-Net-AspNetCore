@@ -4,4 +4,5 @@ using SourceGenerateHelper;
 
 internal sealed record ConverterTypeModel(
     string TypeName,
+    string DisplayName,
     EquatableArray<ConverterMethodModel> Methods);

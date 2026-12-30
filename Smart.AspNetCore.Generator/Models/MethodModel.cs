@@ -18,8 +18,6 @@ internal sealed record MethodModel(
     EquatableArray<PropertyModel> Properties,
     // Options
     bool Strict,
-    // Diagnostics
-    EquatableArray<DiagnosticInfo> Diagnostics,
     bool IsFallback = false,
     bool TargetNullable = false,
     string TypeName = "");

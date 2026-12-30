@@ -19,6 +19,122 @@ public class BindingCodeTests
     // ------------------------------------------------------------
 
     [Fact]
+    public void OverriddenPropertyInheritsAttributes()
+    {
+        const string source = Head + """
+            internal static class Converter
+            {
+                public static int ToValue(System.ReadOnlySpan<char> value) => value.Length;
+            }
+
+            internal abstract class RequestBase
+            {
+                [BindIgnore]
+                public virtual int Ignored { get; set; }
+
+                [BindConverter(typeof(Converter))]
+                public virtual int Converted { get; set; }
+            }
+
+            internal sealed class SampleRequest : RequestBase
+            {
+                public override int Ignored { get; set; }
+
+                public override int Converted { get; set; }
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial SampleRequest BindSample(IQueryCollection query);
+            }
+            """;
+
+        var code = CompilationHelper.RunGenerator(source).GeneratedCode;
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.DoesNotContain("Ignored", code, StringComparison.Ordinal);
+        Assert.Contains("__target.Converted = global::Converter.ToValue(", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", "BaseConverter")]
+    [InlineData("[BindConverter(typeof(DerivedConverter))]", "DerivedConverter")]
+    public void DerivedTargetInheritsClassAttributes(string attribute, string expected)
+    {
+        var source = Head + $$"""
+            internal static class BaseConverter
+            {
+                public static int ToValue(System.ReadOnlySpan<char> value) => value.Length;
+            }
+
+            internal static class DerivedConverter
+            {
+                public static int ToValue(System.ReadOnlySpan<char> value) => value.Length;
+            }
+
+            [BindConverter(typeof(BaseConverter))]
+            [BindIgnoreMembers(nameof(BaseIgnored))]
+            internal abstract class RequestBase
+            {
+                public int BaseIgnored { get; set; }
+
+                public int Converted { get; set; }
+            }
+
+            {{attribute}}
+            [BindIgnoreMembers(nameof(DerivedIgnored))]
+            internal sealed class SampleRequest : RequestBase
+            {
+                public int DerivedIgnored { get; set; }
+            }
+
+            internal static partial class Binder
+            {
+                [Bind]
+                public static partial SampleRequest BindSample(IQueryCollection query);
+            }
+            """;
+
+        var code = CompilationHelper.RunGenerator(source).GeneratedCode;
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.DoesNotContain("BaseIgnored", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("DerivedIgnored", code, StringComparison.Ordinal);
+        Assert.Contains($"__target.Converted = global::{expected}.ToValue(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DerivedBinderInheritsClassConverter()
+    {
+        const string source = Head + """
+            internal static class Converter
+            {
+                public static int ToValue(System.ReadOnlySpan<char> value) => value.Length;
+            }
+
+            internal sealed class SampleRequest
+            {
+                public int Converted { get; set; }
+            }
+
+            [BindConverter(typeof(Converter))]
+            internal abstract class BinderBase
+            {
+            }
+
+            internal sealed partial class Binder : BinderBase
+            {
+                [Bind]
+                public static partial SampleRequest BindSample(IQueryCollection query);
+            }
+            """;
+
+        Assert.Empty(CompilationHelper.GetProblemIds(source));
+        Assert.Contains("__target.Converted = global::Converter.ToValue(", CompilationHelper.RunGenerator(source).GeneratedCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BaseClassPropertiesAreBound()
     {
         const string source = Head + """
