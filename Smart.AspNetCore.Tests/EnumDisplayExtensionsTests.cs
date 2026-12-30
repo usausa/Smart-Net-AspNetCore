@@ -2,12 +2,15 @@ namespace Smart.AspNetCore;
 
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 public static class DisplayResources
 {
     public static string Localized => "ResourceText";
+
+    public static string CultureName => $"Culture:{CultureInfo.CurrentUICulture.Name}";
 }
 
 internal enum SampleStatus
@@ -20,6 +23,17 @@ internal enum SampleStatus
 
     [Description("DescriptionText")]
     HasDescriptionOnly,
+
+    NoAttribute
+}
+
+internal enum SampleCulture
+{
+    [Display(Name = nameof(DisplayResources.CultureName), ResourceType = typeof(DisplayResources))]
+    HasResource,
+
+    [Display(Name = "DisplayText")]
+    HasDisplay,
 
     NoAttribute
 }
@@ -38,6 +52,23 @@ internal enum SampleAlias
     Primary,
     Alias = Primary,
     Other
+}
+
+internal static class CultureHelper
+{
+    public static T Use<T>(string name, Func<T> func)
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(name);
+        try
+        {
+            return func();
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
+    }
 }
 
 internal static class SelectListAssert
@@ -65,6 +96,31 @@ public sealed class EnumDisplayExtensionsTests
     public void WhenDisplayAttributeHasResourceTypeThenResourceValueIsUsed()
     {
         Assert.Equal("ResourceText", SampleStatus.HasResource.GetDisplayName());
+    }
+
+    [Fact]
+    public void WhenUiCultureChangesThenResourceValueFollows()
+    {
+        Assert.Equal("Culture:ja-JP", CultureHelper.Use("ja-JP", static () => SampleCulture.HasResource.GetDisplayName()));
+        Assert.Equal("Culture:en-US", CultureHelper.Use("en-US", static () => SampleCulture.HasResource.GetDisplayName()));
+        Assert.Equal("Culture:ja-JP", CultureHelper.Use("ja-JP", static () => SampleCulture.HasResource.GetDisplayName()));
+    }
+
+    [Fact]
+    public void WhenUiCultureIsSameThenResourceValueIsReused()
+    {
+        var first = CultureHelper.Use("fr-FR", static () => SampleCulture.HasResource.GetDisplayName());
+        var second = CultureHelper.Use("fr-FR", static () => SampleCulture.HasResource.GetDisplayName());
+
+        Assert.Same(first, second);
+    }
+
+    [Fact]
+    public void WhenUiCultureChangesThenLiteralNameIsKept()
+    {
+        Assert.Equal("DisplayText", CultureHelper.Use("ja-JP", static () => SampleCulture.HasDisplay.GetDisplayName()));
+        Assert.Equal("DisplayText", CultureHelper.Use("en-US", static () => SampleCulture.HasDisplay.GetDisplayName()));
+        Assert.Equal(nameof(SampleCulture.NoAttribute), CultureHelper.Use("en-US", static () => SampleCulture.NoAttribute.GetDisplayName()));
     }
 
     [Fact]

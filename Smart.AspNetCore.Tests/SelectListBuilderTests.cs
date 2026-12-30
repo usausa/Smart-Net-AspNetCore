@@ -22,6 +22,13 @@ public sealed class SelectListBuilderTests
     }
 
     [Fact]
+    public void WhenUiCultureChangesThenEnumTextFollows()
+    {
+        Assert.Equal("Culture:ja-JP,DisplayText,NoAttribute", Texts(CultureHelper.Use("ja-JP", SelectListBuilder.FromEnum<SampleCulture>)));
+        Assert.Equal("Culture:en-US,DisplayText,NoAttribute", Texts(CultureHelper.Use("en-US", SelectListBuilder.FromEnum<SampleCulture>)));
+    }
+
+    [Fact]
     public void WhenFromEnumWithoutSelectedThenNothingIsSelected()
     {
         var list = SelectListBuilder.FromEnum<SampleStatus>();
