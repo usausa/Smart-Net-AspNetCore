@@ -328,9 +328,9 @@ public class BindingCodeTests
         const string source = Head + """
             internal sealed class SearchRequest
             {
-            #pragma warning disable SAN0012
+            #pragma warning disable SAN0011
                 public System.Text.StringBuilder Builder { get; set; } = new();
-            #pragma warning restore SAN0012
+            #pragma warning restore SAN0011
             }
 
             internal static partial class Binder
@@ -340,7 +340,7 @@ public class BindingCodeTests
             }
             """;
 
-        Assert.DoesNotContain("SAN0012", CompilationHelper.GetProblemIds(source));
+        Assert.DoesNotContain("SAN0011", CompilationHelper.GetProblemIds(source));
     }
 
     [Fact]
@@ -488,11 +488,11 @@ public class BindingCodeTests
     }
 
     // ------------------------------------------------------------
-    // SAN0011 : type names differing only in case
+    // SAN0013 : type names differing only in case
     // ------------------------------------------------------------
 
     [Fact]
-    public void San0011CaseOnlyTypeNamesGenerateTheFirstOnly()
+    public void San0013CaseOnlyTypeNamesGenerateTheFirstOnly()
     {
         const string source = Head + """
             internal sealed class SearchRequest
@@ -515,7 +515,7 @@ public class BindingCodeTests
 
         var problems = CompilationHelper.GetProblemIds(source);
 
-        Assert.Contains("SAN0011", problems);
+        Assert.Contains("SAN0013", problems);
         Assert.DoesNotContain("CS8785", problems);
     }
 

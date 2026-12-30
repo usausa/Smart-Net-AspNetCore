@@ -311,11 +311,11 @@ public class DiagnosticTests
     [Theory]
     [InlineData("public static Value Second(System.ReadOnlySpan<char> value) => new();")]
     [InlineData("public static Value? Second(System.ReadOnlySpan<char> value) => null;")]
-    public void San0013AmbiguousConverterMethodUsesTheFirst(string method)
+    public void San0012AmbiguousConverterMethodUsesTheFirst(string method)
     {
         var source = ConverterSource("public static Value First(System.ReadOnlySpan<char> value) => new(); " + method);
 
-        Assert.Equal(["SAN0013"], CompilationHelper.GetProblemIds(source));
+        Assert.Equal(["SAN0012"], CompilationHelper.GetProblemIds(source));
         Assert.Contains("global::Converter.First(", CompilationHelper.RunGenerator(source).GeneratedCode, StringComparison.Ordinal);
     }
 
@@ -388,7 +388,7 @@ public class DiagnosticTests
     // ------------------------------------------------------------
 
     [Fact]
-    public void San0012UnconvertiblePropertyEmitsDiagnostic()
+    public void San0011UnconvertiblePropertyEmitsDiagnostic()
     {
         var result = CompilationHelper.RunGenerator(Head + """
             internal sealed class SampleTarget
@@ -405,12 +405,12 @@ public class DiagnosticTests
             }
             """);
 
-        var reported = Assert.Single(result.Diagnostics, static x => x.Id == "SAN0012");
+        var reported = Assert.Single(result.Diagnostics, static x => x.Id == "SAN0011");
         Assert.Contains("Builder", reported.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void San0012ConvertiblePropertiesReportEmitsNoDiagnostic()
+    public void San0011ConvertiblePropertiesReportEmitsNoDiagnostic()
     {
         var result = CompilationHelper.RunGenerator(Head + """
             internal sealed class ConvertibleTarget
@@ -428,7 +428,7 @@ public class DiagnosticTests
             """);
 
         CompilationHelper.AssertNoGeneratorErrors(result);
-        Assert.DoesNotContain(result.Diagnostics, static x => x.Id == "SAN0012");
+        Assert.DoesNotContain(result.Diagnostics, static x => x.Id == "SAN0011");
         Assert.Contains("ToInt32", result.GeneratedCode, StringComparison.Ordinal);
     }
 

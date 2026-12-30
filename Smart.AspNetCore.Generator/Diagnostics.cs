@@ -96,17 +96,8 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         customTags: DiagnosticTags.NotSuppressible);
 
-    public static DiagnosticDescriptor HintNameCollision { get; } = new(
-        id: "SAN0011",
-        title: "Type name differs only in case",
-        messageFormat: "Type name differs only in case from another type, and its source is not generated. type=[{0}], other=[{1}]",
-        category: "Usage",
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        customTags: DiagnosticTags.NotSuppressible);
-
     public static DiagnosticDescriptor UnconvertibleProperty { get; } = new(
-        id: "SAN0012",
+        id: "SAN0011",
         title: "Unconvertible property is not bound",
         messageFormat: "Property has no available converter. property=[{0}]",
         category: "Usage",
@@ -114,10 +105,19 @@ internal static class Diagnostics
         isEnabledByDefault: true);
 
     public static DiagnosticDescriptor AmbiguousConverterMethod { get; } = new(
-        id: "SAN0013",
+        id: "SAN0012",
         title: "Converter method is ambiguous",
         messageFormat: "Converter has multiple methods for the same type, and the first one is used. converter=[{0}], method=[{1}], type=[{2}]",
         category: "Usage",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor HintNameCollision { get; } = new(
+        id: "SAN0013",
+        title: "Type name differs only in case",
+        messageFormat: "Type name differs only in case from another type, and its source is not generated. type=[{0}], other=[{1}]",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: DiagnosticTags.NotSuppressible);
 }

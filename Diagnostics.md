@@ -12,6 +12,6 @@
 | SAN0008 | ❌ Error | Bind method creates the target instance, but the target type is abstract | Use a non-abstract target type |
 | SAN0009 | ❌ Error | Bind method creates the target instance, but the target type has no accessible parameterless constructor, or has required members | Add an accessible parameterless constructor (with `[SetsRequiredMembers]` when the type has required members) |
 | SAN0010 | ❌ Error | Type given to `[BindConverter]` is not accessible from the class of the bind method, is file-local, or is an open generic type | Make the converter type accessible, or specify a closed type |
-| SAN0011 | ❌ Error | Type name differs only in case from another type containing `[Bind]` methods, so the generated file names collide; only the first type (in ordinal order) is generated | Rename one of the types |
-| SAN0012 | ⚠️ Warning | Property has no available converter and is silently skipped | Provide a converter, or exclude the property from binding |
-| SAN0013 | ⚠️ Warning | Converter type has multiple methods that return the same type (a nullable one included), and the first declared one is used | Leave one accessible method for each type |
+| SAN0011 | ⚠️ Warning | Property has no available converter and is silently skipped | Provide a converter, or exclude the property from binding |
+| SAN0012 | ⚠️ Warning | Converter type has multiple methods that return the same type (a nullable one included), and the first declared one is used | Leave one accessible method for each type |
+| SAN0013 | ❌ Error | Type name differs only in case from another type containing `[Bind]` methods, so the generated file names collide; only the first type (in ordinal order) is generated | Rename one of the types |
